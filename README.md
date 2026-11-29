@@ -1,5 +1,7 @@
 # <img src="share/icons/application/scalable/apps/keepassxc.svg" width="40" height="40"/> OpenVireo
 
+[![As seen on Open Source Alternatives](https://www.opensourcealternatives.to/badge-osa.svg)](https://www.opensourcealternatives.to)
+
 [OpenVireo](https://openvireo.com) is a modern, secure, and open-source password manager that stores and manages your most sensitive information. You can run OpenVireo on Windows, macOS, and Linux systems. It saves many different types of information, such as usernames, passwords, URLs, attachments, and notes in an offline, encrypted KDBX file that can be stored in any location, including private and public cloud solutions, and that stays compatible with other KeePass clients such as KeePassXC, KeePassDX and Strongbox.
 
 ## A fork of KeePassXC
