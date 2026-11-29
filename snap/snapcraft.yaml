@@ -91,5 +91,5 @@ parts:
 lint:
   ignore:
     - library:
-      - lib/**/libhistory.so*
+      - usr/lib/**/libhistory.so*
 
