@@ -74,6 +74,7 @@ parts:
       - asciidoctor
       - libfreetype-dev
       - libkeyutils-dev
+      - libxkbcommon-dev
     stage-packages:
       - dbus
       - libbotan-2-19
@@ -86,6 +87,7 @@ parts:
       - libfreetype6
       - xclip
       - libkeyutils1
+      - libxkbcommon0
 lint:
   ignore:
     - library:
