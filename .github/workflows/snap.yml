@@ -1,0 +1,82 @@
+name: "Snap"
+
+# Builds the snap from snap/snapcraft.yaml and uploads it to the Snap Store (snapcraft.io/openvireo).
+# Release tags go to the candidate channel; promote to stable by hand in the store dashboard or with
+# `snapcraft release openvireo <revision> stable` after checking it. Run it by hand to build any ref
+# and optionally publish it to a chosen channel (edge for test builds).
+#
+# Publishing needs the SNAPCRAFT_STORE_CREDENTIALS secret, from:
+#   snapcraft export-login --snaps=openvireo --acls=package_access,package_push,package_update,package_release -
+
+on:
+  push:
+    tags:
+      - '[0-9]+.[0-9]+.[0-9]+'
+  pull_request:
+    paths:
+      - 'snap/**'
+      - '.github/workflows/snap.yml'
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Git ref to build (empty for the selected branch)"
+        type: string
+        default: ""
+      channel:
+        description: "Store channel to publish to (none to only build)"
+        type: choice
+        default: none
+        options: [none, edge, beta, candidate, stable]
+
+concurrency:
+  group: snap-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  snap:
+    name: Build snap
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+
+      - name: Build
+        id: build
+        uses: snapcore/action-build@v1
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: snap
+          path: ${{ steps.build.outputs.snap }}
+          retention-days: 14
+
+      - name: Choose channel
+        id: channel
+        env:
+          INPUT_CHANNEL: ${{ inputs.channel }}
+          HAS_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS != '' }}
+        run: |
+          channel=""
+          if [ "$GITHUB_EVENT_NAME" = "push" ] && [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            channel=candidate
+          elif [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ] && [ "$INPUT_CHANNEL" != "none" ]; then
+            channel="$INPUT_CHANNEL"
+          fi
+          if [ -n "$channel" ] && [ "$HAS_CREDENTIALS" != "true" ]; then
+            echo "::warning::SNAPCRAFT_STORE_CREDENTIALS is not set, so the snap was built but not published"
+            channel=""
+          fi
+          echo "channel=$channel" >> "$GITHUB_OUTPUT"
+
+      - name: Publish
+        if: steps.channel.outputs.channel != ''
+        uses: snapcore/action-publish@v1
+        env:
+          SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS }}
+        with:
+          snap: ${{ steps.build.outputs.snap }}
+          release: ${{ steps.channel.outputs.channel }}

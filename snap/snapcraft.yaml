@@ -1,24 +1,25 @@
 name: openvireo
 adopt-info: openvireo
 grade: stable
-base: core22
+base: core24
 confinement: strict
 compression: lzo
+license: GPL-3.0-only OR GPL-2.0-only
 
 apps:
   openvireo:
     command: usr/bin/openvireo
     common-id: com.openvireo.OpenVireo.desktop
-    extensions: [kde-neon]
+    extensions: [kde-neon-6]
     plugs: [home, unity7, network, network-bind, removable-media, raw-usb, password-manager-service, browser-native-messaging]
     autostart: com.openvireo.OpenVireo.desktop
   kdbx:
     command: usr/bin/openvireo-kdbx
-    extensions: [kde-neon]
+    extensions: [kde-neon-6]
     plugs: [home, removable-media, raw-usb]
   proxy:
     command: usr/bin/openvireo-proxy
-    extensions: [kde-neon]
+    extensions: [kde-neon-6]
 
 plugs:
   browser-native-messaging:
@@ -51,7 +52,7 @@ parts:
       - -DWITH_TESTS=OFF
       - -DWITH_XC_ALL=ON
       - -DWITH_XC_UPDATECHECK=OFF
-    # openvireo-core is built from source (cmake/OpenVireoCore.cmake) and needs a newer Rust than core22 has
+    # openvireo-core is built from source (cmake/OpenVireoCore.cmake) and needs a newer Rust than core24 has
     build-snaps:
       - rustup
     override-build: |
@@ -78,9 +79,9 @@ parts:
       - libbotan-2-19
       - libqrencode4
       - libusb-1.0-0
-      - libreadline8
+      - libreadline8t64
       - libpcsclite1
-      - libminizip1
+      - libminizip1t64
       - libxtst6
       - libfreetype6
       - xclip
