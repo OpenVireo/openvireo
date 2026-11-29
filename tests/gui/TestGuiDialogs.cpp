@@ -463,9 +463,32 @@ void TestGuiDialogs::testOwnWindows()
 void TestGuiDialogs::testInputDialog()
 {
     using fluent::dialogs_flyouts::ContentDialog;
+    bool shown = false;
+
+    if (!VaultDialog::canShowContentDialogOver(m_mainWindow.data())) {
+        // On Windows the prompt is a Fluent window of its own, even over a visible main window
+        QTimer::singleShot(0, this, [&] {
+            QWidget* window = nullptr;
+            QTRY_VERIFY(window = topLevelNamed("vaultInputDialog"));
+            QVERIFY(qobject_cast<VaultDialog*>(window));
+            QVERIFY(!m_mainWindow->findChild<ContentDialog*>("vaultInputDialog"));
+            shown = true;
+            auto* field = window->findChild<QLineEdit*>("vaultInputField");
+            QVERIFY(field);
+            QCOMPARE(field->text(), QString("Personal"));
+            field->setText("Work");
+            QTest::keyClick(field, Qt::Key_Enter);
+        });
+        bool ok = false;
+        auto text =
+            VaultInputDialog::getText(m_mainWindow.data(), "New vault", "Name of the new vault:", "Personal", &ok);
+        QVERIFY(shown);
+        QVERIFY(ok);
+        QCOMPARE(text, QString("Work"));
+        return;
+    }
 
     // Over the window: a content dialog with a text field
-    bool shown = false;
     QTimer::singleShot(0, this, [&] {
         ContentDialog* dialog = nullptr;
         QTRY_VERIFY(dialog = m_mainWindow->findChild<ContentDialog*>("vaultInputDialog"));

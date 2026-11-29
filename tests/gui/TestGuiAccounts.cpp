@@ -172,6 +172,20 @@ namespace
     }
 
     // The one-time token shows in a Fluent content dialog, which closes only once it has finished opening
+    // The open text prompt: a content dialog over the main window, or a window of its own where those aren't shown
+    QDialog* inputPrompt(MainWindow* window)
+    {
+        if (auto* dialog = window->findChild<fluent::dialogs_flyouts::ContentDialog*>("vaultInputDialog")) {
+            return dialog;
+        }
+        for (auto* widget : QApplication::topLevelWidgets()) {
+            if (widget->objectName() == QStringLiteral("vaultInputDialog") && widget->isVisible()) {
+                return qobject_cast<QDialog*>(widget);
+            }
+        }
+        return nullptr;
+    }
+
     void closeTokenDialog(ServiceAccountsDialog* dialog)
     {
         QTest::qWait(500);
@@ -840,8 +854,9 @@ void TestGuiAccounts::testServiceAccountsDialog()
     QVERIFY(token.startsWith("ov_sa_"));
     QTRY_COMPARE(dialog->currentServiceAccount().isEmpty(), false);
     const auto saId = dialog->currentServiceAccount();
-    // Shown once, in a Fluent content dialog: closing it forgets it
-    QVERIFY(qobject_cast<fluent::dialogs_flyouts::ContentDialog*>(dialog->tokenDialog()));
+    // Shown once, in a Fluent content dialog (a window of its own on Windows): closing it forgets it
+    QCOMPARE(qobject_cast<fluent::dialogs_flyouts::ContentDialog*>(dialog->tokenDialog()) != nullptr,
+             VaultDialog::canShowContentDialogOver(dialog));
     closeTokenDialog(dialog);
 
     // Grant the vault read-only, once the card has loaded what the new service account can open (the vault list
@@ -1183,13 +1198,17 @@ void TestGuiAccounts::testAcceptsAnInvitation()
 
     // The link from the email, pasted into the Accept Invitation box
     QTimer::singleShot(0, this, [this, link] {
-        // A Fluent content dialog with a text field
-        fluent::dialogs_flyouts::ContentDialog* input = nullptr;
-        QTRY_VERIFY(input = m_mainWindow->findChild<fluent::dialogs_flyouts::ContentDialog*>("vaultInputDialog"));
+        // A Fluent content dialog with a text field, or a window of its own on Windows
+        QDialog* input = nullptr;
+        QTRY_VERIFY(input = inputPrompt(m_mainWindow.data()));
         auto* field = input->findChild<QLineEdit*>("vaultInputField");
         QVERIFY(field);
         field->setText(link);
-        input->done(fluent::dialogs_flyouts::ContentDialog::ResultPrimary);
+        if (auto* content = qobject_cast<fluent::dialogs_flyouts::ContentDialog*>(input)) {
+            content->done(fluent::dialogs_flyouts::ContentDialog::ResultPrimary);
+        } else {
+            input->accept();
+        }
     });
     m_mainWindow->acceptAccountInvitation();
     QTRY_COMPARE(messages.size(), 2);

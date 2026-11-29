@@ -56,6 +56,7 @@
 #include "gui/styles/FluentTheme.h"
 #include "gui/vault/EntryDetailCard.h"
 #include "gui/vault/VaultControls.h"
+#include "gui/vault/VaultDialog.h"
 #include "gui/vault/VaultEditShell.h"
 #include "gui/vault/VaultEntryEditCard.h"
 #include "gui/vault/VaultImportModal.h"
@@ -1328,6 +1329,9 @@ void TestGuiVault::testAboutModal()
 void TestGuiVault::testFluentMessageBox()
 {
     using fluent::dialogs_flyouts::ContentDialog;
+    if (!VaultDialog::canShowContentDialogOver(m_dbWidget)) {
+        QSKIP("Message boxes open in a window of their own on this platform");
+    }
     const auto dir = qEnvironmentVariable("OPENVIREO_VAULT_SCREENSHOT_DIR");
 
     // A question shows as a content dialog over the window, with the rejecting button as its close command
