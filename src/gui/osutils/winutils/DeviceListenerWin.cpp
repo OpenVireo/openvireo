@@ -18,6 +18,7 @@
 #include "DeviceListenerWin.h"
 
 #include <QCoreApplication>
+#include <QWindow>
 
 #include <windows.h>
 #include <winuser.h>
@@ -27,7 +28,6 @@
 DeviceListenerWin::DeviceListenerWin(QWidget* parent)
     : QObject(parent)
 {
-    // Event listeners need a valid window reference
     Q_ASSERT(parent);
     QCoreApplication::instance()->installNativeEventFilter(this);
 }
@@ -60,7 +60,16 @@ void DeviceListenerWin::registerHotplugCallback(bool arrived,
 
     DEV_BROADCAST_DEVICEINTERFACE_W notificationFilter{
         sizeof(DEV_BROADCAST_DEVICEINTERFACE_W), DBT_DEVTYP_DEVICEINTERFACE, 0u, *deviceClass, {0x00}};
-    auto w = reinterpret_cast<HWND>(qobject_cast<QWidget*>(parent())->winId());
+    // The notifications go to a hidden window of our own. Asking the parent widget for its winId() would make it,
+    // its ancestors and their siblings native windows, and the Fluent content dialogs shown over the main window
+    // stop taking input over native children on Windows (the window froze once a dialog's text field was clicked).
+    if (!m_notifyWindow) {
+        m_notifyWindow = std::make_unique<QWindow>();
+        m_notifyWindow->setObjectName(QStringLiteral("DeviceListenerWin"));
+        m_notifyWindow->setFlags(Qt::Tool | Qt::FramelessWindowHint);
+        m_notifyWindow->create();
+    }
+    auto w = reinterpret_cast<HWND>(m_notifyWindow->winId());
     m_deviceNotifyHandle = RegisterDeviceNotificationW(w, &notificationFilter, DEVICE_NOTIFY_WINDOW_HANDLE);
     if (!m_deviceNotifyHandle) {
         qWarning("Failed to register device notification handle.");
@@ -88,7 +97,8 @@ bool DeviceListenerWin::nativeEventFilter(const QByteArray& eventType, void* mes
     }
 
     const auto* m = static_cast<MSG*>(message);
-    if (m->message != WM_DEVICECHANGE) {
+    if (m->message != WM_DEVICECHANGE || !m_notifyWindow
+        || m->hwnd != reinterpret_cast<HWND>(m_notifyWindow->winId())) {
         return false;
     }
     if ((m_handleArrival && m->wParam == DBT_DEVICEARRIVAL)
