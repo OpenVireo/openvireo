@@ -63,6 +63,7 @@ private slots:
     void testAboutModal();
     void testFluentMessageBox();
     void testPasskeyConfirmationDialog();
+    void testPasskeyConfirmationWindow();
     void testAccessControlDialog();
     void testKeyAssociationDialog();
     void testNewDatabaseModal();

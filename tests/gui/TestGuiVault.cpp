@@ -74,6 +74,7 @@
 #include <components/textfields/AutoSuggestBox.h>
 #include <components/windowing/TitleBar.h>
 
+#include <QApplication>
 #include <QCheckBox>
 #include <QClipboard>
 #include <QComboBox>
@@ -127,6 +128,16 @@ namespace
             }
         }
         return false;
+    }
+
+    QWidget* topLevelNamed(const QString& name)
+    {
+        for (auto* widget : QApplication::topLevelWidgets()) {
+            if (widget->objectName() == name && widget->isVisible()) {
+                return widget;
+            }
+        }
+        return nullptr;
     }
 } // namespace
 
@@ -1458,6 +1469,9 @@ void TestGuiVault::testPasskeyConfirmationDialog()
 {
 #ifdef KPXC_FEATURE_BROWSER
     using fluent::dialogs_flyouts::ContentDialog;
+    if (!VaultDialog::canShowContentDialogOver(m_dbWidget)) {
+        QSKIP("Browser prompts open in a window of their own on this platform");
+    }
     const auto dir = qEnvironmentVariable("OPENVIREO_VAULT_SCREENSHOT_DIR");
 
     auto* first = new Entry();
@@ -1567,9 +1581,81 @@ void TestGuiVault::testPasskeyConfirmationDialog()
 #endif
 }
 
+void TestGuiVault::testPasskeyConfirmationWindow()
+{
+#ifdef KPXC_FEATURE_BROWSER
+    // Without a visible window to show over (and always on Windows) the prompt is a Fluent window of its own, kept
+    // above the browser. A hidden parent window takes that path on every platform.
+    QWidget hiddenWindow;
+    QVERIFY(!VaultDialog::canShowContentDialogOver(&hiddenWindow));
+    auto* first = new Entry();
+    first->setTitle("Example");
+    first->setUsername("alice");
+    first->setGroup(m_workGroup);
+
+    auto findButton = [](QWidget* window, const QString& text) -> QPushButton* {
+        for (auto* box : window->findChildren<QDialogButtonBox*>()) {
+            for (auto* button : box->findChildren<QPushButton*>()) {
+                if (button->text() == text) {
+                    return button;
+                }
+            }
+        }
+        return nullptr;
+    };
+
+    // Update answers with the existing passkey and marks it updated
+    {
+        BrowserPasskeysConfirmationDialog dialog(&hiddenWindow);
+        dialog.registerCredential("alice", "example.com", {first}, 60000);
+        bool shown = false;
+        QTimer::singleShot(0, this, [&] {
+            QWidget* window = nullptr;
+            QTRY_VERIFY(window = topLevelNamed("passkeyConfirmationDialog"));
+            QVERIFY(qobject_cast<VaultDialog*>(window));
+            QVERIFY(window->windowFlags().testFlag(Qt::WindowStaysOnTopHint));
+            QCOMPARE(window->windowTitle(), BrowserPasskeysConfirmationDialog::tr("Existing passkey found"));
+            QVERIFY(findButton(window, BrowserPasskeysConfirmationDialog::tr("Register new")));
+            auto* update = findButton(window, BrowserPasskeysConfirmationDialog::tr("Update"));
+            QVERIFY(update);
+            shown = true;
+            update->click();
+        });
+        QTimer::singleShot(10000, &dialog, &QDialog::reject);
+        QCOMPARE(dialog.exec(), int(QDialog::Accepted));
+        QVERIFY(shown);
+        QVERIFY(dialog.isPasskeyUpdated());
+    }
+
+    // Authenticating offers no update, and running out of time closes the window
+    {
+        BrowserPasskeysConfirmationDialog dialog(&hiddenWindow);
+        dialog.authenticateCredential({first}, "example.com", 1000);
+        bool shown = false;
+        QTimer::singleShot(0, this, [&] {
+            QWidget* window = nullptr;
+            QTRY_VERIFY(window = topLevelNamed("passkeyConfirmationDialog"));
+            QVERIFY(!findButton(window, BrowserPasskeysConfirmationDialog::tr("Update")));
+            shown = true;
+        });
+        QCOMPARE(dialog.exec(), int(QDialog::Rejected));
+        QVERIFY(shown);
+        QVERIFY(!dialog.isPasskeyUpdated());
+        QTRY_VERIFY(!topLevelNamed("passkeyConfirmationDialog"));
+    }
+
+    delete first;
+#else
+    QSKIP("Browser integration is not built");
+#endif
+}
+
 void TestGuiVault::testAccessControlDialog()
 {
 #ifdef KPXC_FEATURE_BROWSER
+    if (!VaultDialog::canShowContentDialogOver(m_dbWidget)) {
+        QSKIP("Browser prompts open in a window of their own on this platform");
+    }
     using fluent::dialogs_flyouts::ContentDialog;
     const auto dir = qEnvironmentVariable("OPENVIREO_VAULT_SCREENSHOT_DIR");
 
@@ -1727,6 +1813,9 @@ void TestGuiVault::testKeyAssociationDialog()
 #ifdef KPXC_FEATURE_BROWSER
     using fluent::dialogs_flyouts::ContentDialog;
     const auto dir = qEnvironmentVariable("OPENVIREO_VAULT_SCREENSHOT_DIR");
+    if (!VaultDialog::canShowContentDialogOver(m_dbWidget)) {
+        QSKIP("Browser prompts open in a window of their own on this platform");
+    }
     QVERIFY(BrowserKeyAssociationDialog::canShowOver(m_dbWidget));
     auto nameInUse = [](const QString& name) { return name == "firefox-desktop"; };
 

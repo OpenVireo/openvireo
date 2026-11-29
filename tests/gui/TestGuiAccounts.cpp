@@ -1433,10 +1433,12 @@ void TestGuiAccounts::testOrgDialogAsAVaultCard()
     QVERIFY(!child<QDialogButtonBox>(dialog, "buttonBox")->isVisibleTo(dialog));
     QVERIFY(child<QPushButton>(modal.data(), "orgAdminDone")->isVisible());
 
-    // The one-time token shows as a Fluent content dialog, and is forgotten when it closes
+    // The one-time token shows as a Fluent content dialog (a window of its own on Windows), and is forgotten when it
+    // closes
     dialog->createServiceAccount("CI deploy");
     QTRY_VERIFY(dialog->tokenDialog());
-    QVERIFY(qobject_cast<fluent::dialogs_flyouts::ContentDialog*>(dialog->tokenDialog()));
+    QCOMPARE(qobject_cast<fluent::dialogs_flyouts::ContentDialog*>(dialog->tokenDialog()) != nullptr,
+             VaultDialog::canShowContentDialogOver(dialog));
     auto* token = child<QLineEdit>(dialog->tokenDialog(), "serviceAccountToken");
     QVERIFY(token->text().startsWith("ov_sa_"));
     closeTokenDialog(dialog);

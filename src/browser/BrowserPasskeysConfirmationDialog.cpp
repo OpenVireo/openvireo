@@ -71,10 +71,8 @@ BrowserPasskeysConfirmationDialog::BrowserPasskeysConfirmationDialog(QWidget* pa
     connect(&m_timer, SIGNAL(timeout()), this, SLOT(updateProgressBar()));
     connect(&m_timer, SIGNAL(timeout()), this, SLOT(updateSeconds()));
 
-    // The browser raises the window before asking, so the dialog can show over it
-    if (parent && parent->window()->isVisible()) {
-        setupVaultLayout();
-    }
+    // Fluent cards, shown in a content dialog over the window or in a Fluent window of their own (see exec())
+    setupVaultLayout();
 }
 
 BrowserPasskeysConfirmationDialog::~BrowserPasskeysConfirmationDialog()
