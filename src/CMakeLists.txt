@@ -606,6 +606,15 @@ if(WIN32)
     set(CPACK_PRE_BUILD_SCRIPTS "${CMAKE_BINARY_DIR}/WindowsCodesign.cmake")
     set(CPACK_POST_BUILD_SCRIPTS "${CMAKE_BINARY_DIR}/WindowsCodesign.cmake")
 
+    # Ship the MSVC runtime (msvcp140.dll, vcruntime140*.dll, ...) next to the executables so the
+    # ZIP and MSI run on machines without the Visual C++ Redistributable installed. The UCRT is
+    # part of Windows 10 and later, so it is not bundled.
+    if(MSVC)
+        set(CMAKE_INSTALL_SYSTEM_RUNTIME_DESTINATION ".")
+        set(CMAKE_INSTALL_SYSTEM_RUNTIME_COMPONENT Runtime)
+        include(InstallRequiredSystemLibraries)
+    endif()
+
     string(REGEX REPLACE "-.*$" "" KEEPASSXC_VERSION_CLEAN ${KEEPASSXC_VERSION})
 
     set(CPACK_GENERATOR "ZIP;WIX")
