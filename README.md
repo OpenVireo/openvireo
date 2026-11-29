@@ -63,4 +63,4 @@ Generative AI is fast becoming a first-party feature in most development environ
 
 ## License
 
-OpenVireo, like KeePassXC, is licensed under GPL-2 or GPL-3. Additional licensing for third-party files is detailed in [COPYING](./COPYING).
+OpenVireo, like KeePassXC, is licensed under the GNU General Public License v3.0, or at your option version 2. See [LICENSE](./LICENSE). The licenses of third-party files are listed in [NOTICE](./NOTICE), with their full texts in [LICENSES/](./LICENSES).

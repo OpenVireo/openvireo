@@ -598,7 +598,7 @@ if(WIN32)
     # CMake checks that CPACK_RESOURCE_FILE_LICENSE actually exists and
     # we have to copy it because WiX needs it to have a .txt extension.
     execute_process(COMMAND ${CMAKE_COMMAND} -E copy
-            "${CMAKE_SOURCE_DIR}/LICENSE.GPL-2"
+            "${CMAKE_SOURCE_DIR}/LICENSES/LICENSE.GPL-2"
             "${CMAKE_CURRENT_BINARY_DIR}/INSTALLER_LICENSE.txt")
 
     # Prepare post-install script and set to run prior to building cpack installers
