@@ -25,6 +25,7 @@
 #include "gui/Icons.h"
 #include "gui/styles/FluentTheme.h"
 #include "gui/vault/VaultControls.h"
+#include "gui/vault/VaultDialog.h"
 #include "gui/vault/VaultSettingsPage.h"
 #include "gui/vault/VaultWidgets.h"
 
@@ -337,8 +338,7 @@ bool BrowserAccessControlDialog::hasVaultChoice() const
 
 bool BrowserAccessControlDialog::canShowOverWindow() const
 {
-    auto parent = parentWidget();
-    return parent && parent->window()->isVisible() && !parent->window()->isMinimized();
+    return VaultDialog::canShowContentDialogOver(parentWidget());
 }
 
 int BrowserAccessControlDialog::exec()

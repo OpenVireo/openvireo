@@ -84,6 +84,10 @@ public:
 
     // Whether a dialog over parent would show as a card over its window
     static bool canShowCardOver(const QWidget* parent);
+    // Whether a Fluent ContentDialog can show over widget's window. Never on Windows: there a content dialog over
+    // the main window could freeze OpenVireo once it was clicked (seen with the browser connection prompt in 1.1.0),
+    // so prompts open in a window of their own instead.
+    static bool canShowContentDialogOver(const QWidget* widget);
 
 protected:
     void keyPressEvent(QKeyEvent* event) override;

@@ -21,6 +21,7 @@
 #include "core/Entry.h"
 #include "gui/GuiTools.h"
 #include "gui/vault/VaultControls.h"
+#include "gui/vault/VaultDialog.h"
 #include "gui/vault/VaultSettingsPage.h"
 #include "gui/vault/VaultWidgets.h"
 
@@ -160,7 +161,62 @@ void BrowserPasskeysConfirmationDialog::setVaultText(const QString& title, const
 
 int BrowserPasskeysConfirmationDialog::exec()
 {
-    return m_vaultCards ? execVaultDialog() : QDialog::exec();
+    if (!m_vaultCards) {
+        return QDialog::exec();
+    }
+    // Decided only now: the browser brings the window forward between creating the dialog and showing it
+    return VaultDialog::canShowContentDialogOver(parentWidget()) ? execVaultDialog() : execVaultWindow();
+}
+
+int BrowserPasskeysConfirmationDialog::execVaultWindow()
+{
+    // A Fluent window of its own, kept above the browser, laid out like the content dialog
+    VaultDialog dialog(parentWidget());
+    dialog.setObjectName("passkeyConfirmationDialog");
+    dialog.setPresentation(VaultDialog::OwnWindow);
+    dialog.setWindowFlags(dialog.windowFlags() | Qt::WindowStaysOnTopHint);
+    dialog.setWindowTitle(m_vaultTitle);
+    dialog.setMaximumDialogWidth(VaultDialogWidth + 48);
+
+    auto dialogLayout = new QVBoxLayout(&dialog);
+    dialogLayout->addWidget(m_vaultCards);
+    m_vaultCards->show();
+
+    auto buttons = new VaultDialogButtonBox(&dialog);
+    auto confirm = buttons->addButton(m_ui->confirmButton->text(), QDialogButtonBox::AcceptRole);
+    // Authenticating offers no update, so the window has no update command then
+    QPushButton* update = nullptr;
+    if (!m_ui->updateButton->isHidden()) {
+        update = buttons->addButton(m_ui->updateButton->text(), QDialogButtonBox::ActionRole);
+    }
+    buttons->addButton(m_ui->cancelButton->text(), QDialogButtonBox::RejectRole);
+    confirm->setDefault(true);
+    dialogLayout->addWidget(buttons);
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    bool updated = false;
+    if (update) {
+        connect(update, &QPushButton::clicked, &dialog, [&dialog, &updated] {
+            updated = true;
+            dialog.accept();
+        });
+    }
+
+    // Running out of time finishes this dialog, which takes the window with it
+    auto finished = connect(this, &QDialog::finished, &dialog, [&dialog](int result) { dialog.done(result); });
+    const int answer = dialog.exec();
+    disconnect(finished);
+    m_timer.stop();
+
+    // Take the cards back, so they outlive the window
+    m_vaultCards->setParent(this);
+    layout()->addWidget(m_vaultCards);
+
+    if (answer == QDialog::Accepted && updated) {
+        m_passkeyUpdated = true;
+    }
+    setResult(answer);
+    return answer;
 }
 
 int BrowserPasskeysConfirmationDialog::execVaultDialog()

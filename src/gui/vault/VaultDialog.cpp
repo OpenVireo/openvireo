@@ -170,6 +170,16 @@ bool VaultDialog::isCard() const
     return m_modal;
 }
 
+bool VaultDialog::canShowContentDialogOver(const QWidget* widget)
+{
+#ifdef Q_OS_WIN
+    Q_UNUSED(widget)
+    return false;
+#else
+    return widget && widget->window()->isVisible() && !widget->window()->isMinimized();
+#endif
+}
+
 bool VaultDialog::canShowCardOver(const QWidget* parent)
 {
     if (!parent) {

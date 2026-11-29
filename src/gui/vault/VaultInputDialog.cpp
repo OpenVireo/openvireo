@@ -146,7 +146,7 @@ int VaultInputDialog::exec()
 
     auto* window = m_parent ? m_parent->window() : nullptr;
     int result = QDialog::Rejected;
-    if (canShowOver(window) && !m_staysOnTop) {
+    if (VaultDialog::canShowContentDialogOver(window) && !m_staysOnTop) {
         using fluent::dialogs_flyouts::ContentDialog;
         ContentDialog dialog(window);
         m_dialog = &dialog;

@@ -59,19 +59,6 @@ static const QString PASSKEYS_DEFAULT_GROUP_NAME = QStringLiteral("KeePassXC-Bro
 static int KEEPASSXCBROWSER_DEFAULT_ICON = 1;
 static int KEEPASSXCBROWSER_PASSKEY_ICON = 13;
 
-// Whether a browser's association request shows as a content dialog over the main window. On Windows the request
-// comes while the browser holds the foreground, and that content dialog could freeze the app once its name field was
-// clicked (reported against 1.1.0 with Vivaldi). There it asks in a window of its own, kept above the browser, as the
-// association prompt always had.
-static bool associationShowsOverWindow(QWidget* widget)
-{
-#ifdef Q_OS_WIN
-    Q_UNUSED(widget)
-    return false;
-#else
-    return BrowserKeyAssociationDialog::canShowOver(widget);
-#endif
-}
 // These are for the settings and password conversion
 static const QString KEEPASSHTTP_NAME = QStringLiteral("KeePassHttp Settings");
 static const QString KEEPASSHTTP_GROUP_NAME = QStringLiteral("KeePassHttp Passwords");
@@ -596,7 +583,7 @@ QString BrowserService::storeKey(const QString& key)
     // The request shows as a Fluent content dialog over the window, which comes forward
     // with it. A name already in use is called out in the dialog, so it needs no second prompt to replace it.
     raiseWindow(true);
-    if (associationShowsOverWindow(m_currentDatabaseWidget)) {
+    if (BrowserKeyAssociationDialog::canShowOver(m_currentDatabaseWidget)) {
         BrowserKeyAssociationDialog keyDialog(
             db->metadata()->name(),
             [db](const QString& name) {

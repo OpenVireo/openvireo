@@ -237,7 +237,7 @@ bool MessageBox::fluentMessageBox(QWidget* parent,
 {
     // The alert is drawn inside the parent's window, so it needs a visible one. Prompts for other applications'
     // windows and prompts that raise themselves above other applications stay native message boxes.
-    if (m_overrideParent || action == MessageBox::Raise || !parent || !parent->window()->isVisible()) {
+    if (m_overrideParent || action == MessageBox::Raise || !VaultDialog::canShowContentDialogOver(parent)) {
         return false;
     }
 

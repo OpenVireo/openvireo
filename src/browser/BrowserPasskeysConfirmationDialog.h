@@ -73,6 +73,7 @@ private:
     void setupVaultLayout();
     void setVaultText(const QString& title, const QString& message, const QString& hint = {});
     int execVaultDialog();
+    int execVaultWindow();
 
 private:
     QScopedPointer<Ui::BrowserPasskeysConfirmationDialog> m_ui;

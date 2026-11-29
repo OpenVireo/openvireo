@@ -19,6 +19,7 @@
 
 #include "gui/styles/FluentTheme.h"
 #include "gui/vault/VaultControls.h"
+#include "gui/vault/VaultDialog.h"
 #include "gui/vault/VaultWidgets.h"
 
 #include <components/basicinput/Button.h>
@@ -160,7 +161,7 @@ BrowserKeyAssociationDialog::BrowserKeyAssociationDialog(const QString& database
 
 bool BrowserKeyAssociationDialog::canShowOver(QWidget* widget)
 {
-    return widget && widget->window()->isVisible() && !widget->window()->isMinimized();
+    return VaultDialog::canShowContentDialogOver(widget);
 }
 
 QString BrowserKeyAssociationDialog::name() const
