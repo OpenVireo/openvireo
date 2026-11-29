@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.1.1 (2026-11-29)
+
+### Changes
+- The Linux snap is built on core24 with Qt 6 and published to the Snap Store
+
+### Fixes
+- On Windows, OpenVireo starts on computers without the Visual C++ Redistributable instead of failing with “MSVCP140.dll was not found”
+- On Windows, clicking a text field in a dialog shown over the window no longer freezes OpenVireo, as it did when naming a browser connection
+- The Windows installer shows OpenVireo artwork instead of the KeePassXC graphics
+
 ## 1.1.0 (2026-11-27)
 
 ### New Features

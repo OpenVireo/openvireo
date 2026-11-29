@@ -25,6 +25,10 @@
 #include <QUuid>
 #include <QWidget>
 
+#include <memory>
+
+class QWindow;
+
 class DeviceListenerWin : public QObject, public QAbstractNativeEventFilter
 {
     Q_OBJECT
@@ -54,6 +58,8 @@ signals:
     void devicePlugged(bool state, void* ctx, void* device);
 
 private:
+    // Hidden window of the listener's own that receives the device notifications
+    std::unique_ptr<QWindow> m_notifyWindow;
     void* m_deviceNotifyHandle = nullptr;
     bool m_handleArrival = false;
     bool m_handleRemoval = false;

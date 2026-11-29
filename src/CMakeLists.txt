@@ -598,13 +598,22 @@ if(WIN32)
     # CMake checks that CPACK_RESOURCE_FILE_LICENSE actually exists and
     # we have to copy it because WiX needs it to have a .txt extension.
     execute_process(COMMAND ${CMAKE_COMMAND} -E copy
-            "${CMAKE_SOURCE_DIR}/LICENSE.GPL-2"
+            "${CMAKE_SOURCE_DIR}/LICENSES/LICENSE.GPL-2"
             "${CMAKE_CURRENT_BINARY_DIR}/INSTALLER_LICENSE.txt")
 
     # Prepare post-install script and set to run prior to building cpack installers
     configure_file("${CMAKE_SOURCE_DIR}/cmake/WindowsCodesign.cmake.in" "${CMAKE_BINARY_DIR}/WindowsCodesign.cmake" @ONLY)
     set(CPACK_PRE_BUILD_SCRIPTS "${CMAKE_BINARY_DIR}/WindowsCodesign.cmake")
     set(CPACK_POST_BUILD_SCRIPTS "${CMAKE_BINARY_DIR}/WindowsCodesign.cmake")
+
+    # Ship the MSVC runtime (msvcp140.dll, vcruntime140*.dll, ...) next to the executables so the
+    # ZIP and MSI run on machines without the Visual C++ Redistributable installed. The UCRT is
+    # part of Windows 10 and later, so it is not bundled.
+    if(MSVC)
+        set(CMAKE_INSTALL_SYSTEM_RUNTIME_DESTINATION ".")
+        set(CMAKE_INSTALL_SYSTEM_RUNTIME_COMPONENT Runtime)
+        include(InstallRequiredSystemLibraries)
+    endif()
 
     string(REGEX REPLACE "-.*$" "" KEEPASSXC_VERSION_CLEAN ${KEEPASSXC_VERSION})
 
