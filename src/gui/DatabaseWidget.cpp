@@ -27,6 +27,7 @@
 #include <QKeyEvent>
 #include <QLineEdit>
 #include <QPlainTextEdit>
+#include <QCryptographicHash>
 #include <QProcess>
 #include <QPushButton>
 #include <QSplitter>
@@ -1073,19 +1074,25 @@ void DatabaseWidget::openUrlForEntry(Entry* entry)
 
     QString cmdString = entry->resolveMultiplePlaceholders(entry->url());
     if (cmdString.startsWith("cmd://")) {
-        // check if decision to execute command was stored
-        bool launch = (entry->attributes()->value(EntryAttributes::RememberCmdExecAttr) == "1");
+        // The command as shown to the user, with password placeholders masked
+        QString cmdShown =
+            entry->resolveMultiplePlaceholders(EntryPlaceholders::maskPasswordPlaceholders(entry->url())).mid(6);
+        // Whether to run without asking is decided on this device only. The entry's _EXEC_CMD attribute is ignored:
+        // anyone who can write to a shared vault could set it, along with the command.
+        const auto identity = QStringList{m_db->rootGroup()->uuid().toString(), entry->uuid().toString(), cmdShown};
+        const auto approval = QString::fromLatin1(
+            QCryptographicHash::hash(identity.join('\n').toUtf8(), QCryptographicHash::Sha256).toHex());
+        auto approved = config()->get(Config::ApprovedUrlCommands).toStringList();
+        bool launch = approved.contains(approval);
 
         // otherwise ask user
         if (!launch && cmdString.length() > 6) {
-            QString cmdTruncated =
-                entry->resolveMultiplePlaceholders(EntryPlaceholders::maskPasswordPlaceholders(entry->url()));
-            cmdTruncated = cmdTruncated.mid(6);
+            QString cmdTruncated = cmdShown;
             if (cmdTruncated.length() > 400) {
                 cmdTruncated = cmdTruncated.left(400) + " […]";
             }
             // The message box owns the checkbox and deletes it on closing
-            auto checkbox = new VaultCheckBox(tr("Remember my choice"));
+            auto checkbox = new VaultCheckBox(tr("Always run this command on this device"));
             bool remember = false;
             QObject::connect(checkbox, &QCheckBox::toggled, [&](bool checked) { remember = checked; });
 
@@ -1099,8 +1106,9 @@ void DatabaseWidget::openUrlForEntry(Entry* entry)
                                                checkbox);
             launch = (result == MessageBox::Yes);
 
-            if (remember) {
-                entry->attributes()->set(EntryAttributes::RememberCmdExecAttr, launch ? "1" : "0");
+            if (remember && launch) {
+                approved.append(approval);
+                config()->set(Config::ApprovedUrlCommands, approved);
             }
         }
 
