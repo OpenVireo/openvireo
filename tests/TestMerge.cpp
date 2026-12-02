@@ -139,6 +139,28 @@ void TestMerge::testMergeCustomData()
 }
 
 /**
+ * Remote sync commands and the Secret Service group belong to one device: a merge never takes them from the source.
+ */
+void TestMerge::testMergeKeepsDeviceLocalCustomData()
+{
+    QScopedPointer<Database> dbDestination(createTestDatabase());
+    QScopedPointer<Database> dbSource(
+        createTestDatabaseStructureClone(dbDestination.data(), Entry::CloneNoFlags, Group::CloneIncludeEntries));
+
+    dbDestination->metadata()->customData()->set(CustomData::RemoteProgramSettings, "mine");
+    m_clock->advanceSecond(1);
+    dbSource->metadata()->customData()->set(CustomData::RemoteProgramSettings, "theirs");
+    dbSource->metadata()->customData()->set(CustomData::FdoSecretsExposedGroup, "theirs");
+    dbSource->metadata()->customData()->set("TEST_CUSTOM_DATA", "TESTING");
+
+    Merger(dbSource.data(), dbDestination.data()).merge();
+
+    QCOMPARE(dbDestination->metadata()->customData()->value("TEST_CUSTOM_DATA"), QString("TESTING"));
+    QCOMPARE(dbDestination->metadata()->customData()->value(CustomData::RemoteProgramSettings), QString("mine"));
+    QVERIFY(!dbDestination->metadata()->customData()->contains(CustomData::FdoSecretsExposedGroup));
+}
+
+/**
  * If the entry is updated in the source database, the update
  * should propagate in the destination database.
  */

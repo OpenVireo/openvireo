@@ -31,6 +31,7 @@ private slots:
     void testMergeIntoNew();
     void testMergeNoChanges();
     void testMergeCustomData();
+    void testMergeKeepsDeviceLocalCustomData();
     void testResolveConflictNewer();
     void testResolveConflictExisting();
     void testResolveGroupConflictOlder();

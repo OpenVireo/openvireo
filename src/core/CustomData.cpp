@@ -175,6 +175,30 @@ void CustomData::removeStampItems()
     emitModified();
 }
 
+void CustomData::removeDeviceLocalItems()
+{
+    QStringList keys;
+    for (auto it = m_data.constBegin(); it != m_data.constEnd(); ++it) {
+        if (isDeviceLocal(it.key())) {
+            keys << it.key();
+        }
+    }
+    if (keys.isEmpty()) {
+        return;
+    }
+    emit aboutToBeReset();
+    for (const auto& key : keys) {
+        m_data.remove(key);
+    }
+    emit reset();
+    emitModified();
+}
+
+bool CustomData::isDeviceLocal(const QString& key)
+{
+    return key == RemoteProgramSettings || key == FdoSecretsExposedGroup;
+}
+
 QDateTime CustomData::lastModified() const
 {
     if (m_data.contains(LastModified)) {

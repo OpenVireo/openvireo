@@ -570,6 +570,8 @@ void AccountController::downloadVault(const QString& vaultId, bool inBackground)
                 emit guard->message(tr("Could not download \"%1\": %2").arg(vault.name, error), VaultInfoBar::Error);
                 return;
             }
+            // What the server holds was written by every member of the vault: device-local settings come from here
+            db->metadata()->customData()->removeDeviceLocalItems();
             guard->ensureAccountRemote(db, vaultId);
             QString saveError;
             if (!db->saveAs(path, Database::Atomic, {}, &saveError)) {
@@ -637,6 +639,8 @@ void AccountController::rekeyLocalCopy(const QString& vaultId, bool inBackground
             emit guard->message(tr("Could not open \"%1\": %2").arg(vault.name, error), VaultInfoBar::Error);
             return;
         }
+        // The re-keyed copy went through the server, so its device-local settings can't be told from a member's
+        db->metadata()->customData()->removeDeviceLocalItems();
         guard->addVaultTab(vaultId, db, vault.currentKeyVersion, inBackground);
     });
 }
