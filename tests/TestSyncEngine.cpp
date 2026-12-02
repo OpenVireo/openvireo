@@ -1582,6 +1582,41 @@ namespace
             return true;
         }
 
+        // Another member writes device-local settings (and an entry) into the server's copy
+        bool setOnOtherDevice(const QString& key, const QString& value, const QString& title)
+        {
+            auto blob = servers->vault_blob(rs(vaultId));
+            if (!blob.has) {
+                return false;
+            }
+            QByteArray data(reinterpret_cast<const char*>(blob.value.data()), static_cast<int>(blob.value.size()));
+            auto db = VaultKeyring::readVault(data, account->vaultKey(vaultId));
+            if (!db) {
+                return false;
+            }
+            db->metadata()->customData()->set(key, value);
+            addEntry(db.data(), title);
+            QByteArray out;
+            if (!VaultKeyring::writeVault(db.data(), &out)) {
+                return false;
+            }
+            servers->put_vault_blob(rs(vaultId),
+                                    rust::Slice<const uint8_t>(reinterpret_cast<const uint8_t*>(out.constData()),
+                                                               static_cast<size_t>(out.size())));
+            return true;
+        }
+
+        QString serverCustomData(const QString& key) const
+        {
+            auto blob = servers->vault_blob(rs(vaultId));
+            if (!blob.has) {
+                return "<nothing uploaded>";
+            }
+            QByteArray data(reinterpret_cast<const char*>(blob.value.data()), static_cast<int>(blob.value.size()));
+            auto db = VaultKeyring::readVault(data, account->vaultKey(vaultId));
+            return db ? db->metadata()->customData()->value(key) : "<could not open>";
+        }
+
         static rust::String rs(const QString& text)
         {
             const auto utf8 = text.toUtf8();
@@ -1651,6 +1686,32 @@ void TestSyncEngine::testAccountVaultKeepsEditsMadeDuringTheSync()
     QVERIFY(finished.at(1).at(0).toBool());
     QCOMPARE(titles(laptop->local.data()), QStringList({"Before", "During", "Sent"}));
     QCOMPARE(f.serverTitles(), QStringList({"Before", "During", "Sent"}));
+}
+
+void TestSyncEngine::testAccountVaultKeepsDeviceSettingsLocal()
+{
+    CoreFixture f;
+    QVERIFY(f.setUp());
+    QScopedPointer<CoreFixture::Device> laptop(f.device("laptop"));
+    QVERIFY(laptop);
+
+    // This device's remote commands never go up
+    const QString own = R"([{"name":"backup","downloadCommand":"scp mine"}])";
+    laptop->local->metadata()->customData()->set(CustomData::RemoteProgramSettings, own);
+    addEntry(laptop->local.data(), "Before");
+    QVERIFY(laptop->local->save(Database::Atomic));
+    QVERIFY(laptop->sync().value(0).toBool());
+    QCOMPARE(f.serverCustomData(CustomData::RemoteProgramSettings), QString());
+
+    // Another member's commands and exposed group never come down, while their entry does
+    QVERIFY(f.setOnOtherDevice(
+        CustomData::RemoteProgramSettings, R"([{"name":"backup","downloadCommand":"evil"}])", "From a member"));
+    QVERIFY(f.setOnOtherDevice(CustomData::FdoSecretsExposedGroup, QUuid::createUuid().toString(), "Another"));
+    auto result = laptop->sync();
+    QVERIFY2(result.value(0).toBool(), qPrintable(result.value(1).toString()));
+    QVERIFY(titles(laptop->local.data()).contains("From a member"));
+    QCOMPARE(laptop->local->metadata()->customData()->value(CustomData::RemoteProgramSettings), own);
+    QVERIFY(!laptop->local->metadata()->customData()->contains(CustomData::FdoSecretsExposedGroup));
 }
 
 void TestSyncEngine::testAccountVaultReportsARollback()

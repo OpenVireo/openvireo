@@ -652,6 +652,8 @@ namespace
         // KeePassXC restamps these on every save; merged as data they would make each copy look newer than the
         // other forever
         copy->metadata()->customData()->removeStampItems();
+        // Remote sync commands and the Secret Service group stay on this device: never sent, never taken
+        copy->metadata()->customData()->removeDeviceLocalItems();
         for (const auto& uuid : db->metadata()->customIconsOrder()) {
             copy->metadata()->addCustomIcon(uuid, db->metadata()->customIcon(uuid));
         }
@@ -805,12 +807,26 @@ namespace
             }
         }
         // The merge copies carry no stamp items (see mergeCopyOf): the target keeps its own unless its data changed
+        // Device-local items (CustomData::isDeviceLocal) keep the target's values whatever the source holds
         auto* customData = target->metadata()->customData();
         CustomData current;
         current.copyDataFrom(customData);
         current.removeStampItems();
-        if (current != *source->metadata()->customData()) {
-            customData->copyDataFrom(source->metadata()->customData());
+        current.removeDeviceLocalItems();
+        CustomData incoming;
+        incoming.copyDataFrom(source->metadata()->customData());
+        incoming.removeDeviceLocalItems();
+        if (current != incoming) {
+            QList<QPair<QString, CustomData::CustomDataItem>> kept;
+            for (const auto& key : customData->keys()) {
+                if (CustomData::isDeviceLocal(key)) {
+                    kept.append({key, customData->item(key)});
+                }
+            }
+            customData->copyDataFrom(&incoming);
+            for (const auto& item : kept) {
+                customData->set(item.first, item.second);
+            }
         }
         if (const auto* bin = source->metadata()->recycleBin()) {
             target->metadata()->setRecycleBin(target->rootGroup()->findGroupByUuid(bin->uuid()));

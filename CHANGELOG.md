@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.2 (2026-12-01)
+
+### Security
+- A cmd:// URL no longer runs without asking because of a setting stored in the entry. “Always run this command” is kept on this device, so a member of a shared vault can’t make a command run on someone else’s computer
+- Remote sync commands and the Secret Service group stay on the device that set them. Syncing a shared vault no longer brings another member’s settings to this device or sends this device’s settings to the server
+
 ## 1.1.1 (2026-11-29)
 
 ### Changes

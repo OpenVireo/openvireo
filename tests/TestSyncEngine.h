@@ -64,6 +64,7 @@ private slots:
     // Account vaults, synced in openvireo-core on its test servers
     void testAccountVaultSyncsInTheCore();
     void testAccountVaultKeepsEditsMadeDuringTheSync();
+    void testAccountVaultKeepsDeviceSettingsLocal();
     void testAccountVaultReportsARollback();
     void testAccountVaultReportsALostVault();
 };

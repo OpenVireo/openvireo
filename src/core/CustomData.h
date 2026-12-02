@@ -64,8 +64,15 @@ public:
     // Removes the items KeePassXC writes by itself on every change and save (the last-modified stamp and the
     // random slug) without stamping the change, so copies made for a sync merge compare by their real data
     void removeStampItems();
+    // Removes the device-local items (see isDeviceLocal) without stamping the change
+    void removeDeviceLocalItems();
     bool operator==(const CustomData& other) const;
     bool operator!=(const CustomData& other) const;
+
+    // Settings that belong to one device and must never arrive from another copy of the database: they make this
+    // device run commands (remote sync) or expose entries to other apps (Secret Service). A shared vault is written
+    // by other people, so sync and merges keep this device's own values and never send them.
+    static bool isDeviceLocal(const QString& key);
 
     static QString getKeyWithPrefix(const QString& prefix, const QString& key);
 

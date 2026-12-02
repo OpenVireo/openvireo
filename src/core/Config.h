@@ -49,6 +49,7 @@ public:
         UseDirectWriteSaves,
         SearchLimitGroup,
         MinimizeOnOpenUrl,
+        ApprovedUrlCommands,
         OpenURLOnDoubleClick,
         URLDoubleClickAction,
         HideWindowOnCopy,
