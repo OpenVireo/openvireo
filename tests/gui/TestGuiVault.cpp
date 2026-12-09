@@ -20,6 +20,7 @@
 #include "config-keepassx-tests.h"
 #include "config-keepassx.h"
 #include "core/Config.h"
+#include "core/CustomData.h"
 #include "core/Database.h"
 #include "core/EntryAttachments.h"
 #include "core/EntryAttributes.h"
@@ -70,7 +71,9 @@
 #include "gui/vault/VaultWindowFrame.h"
 #include "gui/wizard/ImportWizard.h"
 
+#include <components/basicinput/HyperlinkButton.h>
 #include <components/dialogs_flyouts/ContentDialog.h>
+#include <components/status_info/InfoBar.h>
 #include <components/textfields/AutoSuggestBox.h>
 #include <components/windowing/TitleBar.h>
 
@@ -2263,6 +2266,61 @@ void TestGuiVault::testFeatureSettingsPages()
     categories->setCurrentRow(0);
     QTest::keyClick(settingsWidget, Qt::Key_Escape);
     QTRY_VERIFY(!settingsWidget->isVisible());
+}
+
+void TestGuiVault::testBrowserExtensionLinks()
+{
+#ifndef KPXC_FEATURE_BROWSER
+    QSKIP("Browser integration is not built");
+#else
+    m_mainWindow->findChild<QAction*>("actionSettings")->trigger();
+    auto* settingsWidget = m_mainWindow->findChild<ApplicationSettingsWidget*>();
+    QTRY_VERIFY(settingsWidget->isVisible());
+    auto* categories = settingsWidget->findChild<QListWidget*>("categoryList");
+    auto* pages = settingsWidget->findChild<QStackedWidget*>("stackedWidget");
+    const auto items = categories->findItems("Browser Integration", Qt::MatchExactly);
+    QCOMPARE(items.size(), 1);
+    categories->setCurrentItem(items.first());
+    auto* page = pages->currentWidget();
+
+    // The stores for OpenVireo Browser sit under the switch
+    auto* firefox = page->findChild<fluent::basicinput::HyperlinkButton*>("browserExtensionFirefoxLink");
+    auto* chrome = page->findChild<fluent::basicinput::HyperlinkButton*>("browserExtensionChromeLink");
+    QVERIFY(firefox);
+    QVERIFY(chrome);
+    QCOMPARE(firefox->url(), QUrl("https://addons.mozilla.org/firefox/addon/openvireo/"));
+    QCOMPARE(chrome->url(), QUrl("https://chromewebstore.google.com/detail/ogecgkbokcjipobddojjhapbfcppghcf"));
+
+    // With the integration on and no browser connected to the open vault, the page leads with the stores
+    auto* toggle = page->findChild<QAbstractButton*>("enableBrowserSupport");
+    auto* prompt = page->findChild<fluent::status_info::InfoBar*>("browserExtensionPrompt");
+    QVERIFY(prompt);
+    QVERIFY(prompt->findChild<QAbstractButton*>("browserExtensionPromptFirefox"));
+    QVERIFY(prompt->findChild<QAbstractButton*>("browserExtensionPromptChrome"));
+    const auto browserKey = CustomData::getKeyWithPrefix(CustomData::BrowserKeyPrefix, "testgui");
+    QVERIFY(!m_db->metadata()->customData()->contains(browserKey));
+    toggle->setChecked(false);
+    QVERIFY(!prompt->isVisibleTo(settingsWidget));
+    QVERIFY(firefox->isVisibleTo(settingsWidget));
+    toggle->setChecked(true);
+    QVERIFY(prompt->isVisibleTo(settingsWidget));
+    // The prompt leads to the same stores, so the links under the switch make way for it
+    QVERIFY(!firefox->isVisibleTo(settingsWidget));
+    QVERIFY(!chrome->isVisibleTo(settingsWidget));
+
+    // Once a browser has connected, the prompt goes and the links come back
+    m_db->metadata()->customData()->set(browserKey, "key");
+    toggle->setChecked(false);
+    toggle->setChecked(true);
+    QVERIFY(!prompt->isVisibleTo(settingsWidget));
+    QVERIFY(firefox->isVisibleTo(settingsWidget));
+    QVERIFY(chrome->isVisibleTo(settingsWidget));
+    m_db->metadata()->customData()->remove(browserKey);
+
+    categories->setCurrentRow(0);
+    QTest::keyClick(settingsWidget, Qt::Key_Escape);
+    QTRY_VERIFY(!settingsWidget->isVisible());
+#endif
 }
 
 void TestGuiVault::testSidebarListsOnlyTags()

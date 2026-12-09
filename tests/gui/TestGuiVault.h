@@ -71,6 +71,7 @@ private slots:
     void testMenuClickSurvivesLostHighlight();
     void testAutoTypeSettingsPage();
     void testFeatureSettingsPages();
+    void testBrowserExtensionLinks();
     void testSidebarListsOnlyTags();
     void testListViews();
     void testScreenshots();

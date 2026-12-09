@@ -20,13 +20,41 @@
 
 #include "BrowserSettings.h"
 #include "config-keepassx.h"
+#include "core/CustomData.h"
+#include "core/Database.h"
+#include "core/Metadata.h"
+#include "gui/DatabaseWidget.h"
+#include "gui/MainWindow.h"
 #include "gui/styles/StateColorPalette.h"
+#include "gui/vault/VaultControls.h"
 #include "gui/vault/VaultSettingsPage.h"
 
+#include <components/basicinput/HyperlinkButton.h>
 #include <components/status_info/InfoBar.h>
+
+#include <QDesktopServices>
+#include <QHBoxLayout>
 
 #include <QFileDialog>
 #include <QTextDocumentFragment>
+
+namespace
+{
+    // The OpenVireo Browser store listings. Edge, Brave, Vivaldi and the other Chromium browsers
+    // install from the Chrome Web Store, and Tor Browser from Firefox Add-ons.
+    const QString FirefoxExtensionUrl = QStringLiteral("https://addons.mozilla.org/firefox/addon/openvireo/");
+    const QString ChromeExtensionUrl =
+        QStringLiteral("https://chromewebstore.google.com/detail/ogecgkbokcjipobddojjhapbfcppghcf");
+
+    fluent::basicinput::HyperlinkButton*
+    storeLink(const QString& text, const QString& name, const QString& url, QWidget* parent)
+    {
+        auto link = new fluent::basicinput::HyperlinkButton(text, QUrl(url), parent);
+        link->setObjectName(name);
+        link->setToolTip(url);
+        return link;
+    }
+} // namespace
 
 BrowserSettingsWidget::BrowserSettingsWidget(QWidget* parent)
     : QWidget(parent)
@@ -34,19 +62,14 @@ BrowserSettingsWidget::BrowserSettingsWidget(QWidget* parent)
 {
     m_ui->setupUi(this);
 
-    // clang-format off
-    m_ui->extensionLabel->setOpenExternalLinks(true);
-    m_ui->extensionLabel->setText(
-        tr("OpenVireo Browser is needed for the browser integration to work. <br />Download it for %1 and %2 and %3.")
-            .arg("<a href=\"https://addons.mozilla.org/firefox/addon/keepassxc-browser/\">Firefox</a>",
-                 "<a href=\"https://chromewebstore.google.com/detail/keepassxc-browser/oboonakemofpalcgghocfoadofidjkkk\">"
-                 "Google Chrome / Chromium / Vivaldi / Brave</a>",
-                 "<a href=\"https://microsoftedge.microsoft.com/addons/detail/pdffhmdngciaglkoonimfcmckehcpafo\">Microsoft Edge</a>"));
-    // clang-format on
+    // The links to the stores are buttons in the card below; the label says why the extension matters
+    m_ui->extensionLabel->setText(tr("Browser integration needs the OpenVireo Browser extension. "
+                                     "The KeePassXC-Browser extension does not connect to OpenVireo."));
 
     m_ui->tabWidget->setEnabled(m_ui->enableBrowserSupport->isChecked());
     connect(m_ui->enableBrowserSupport, SIGNAL(toggled(bool)), m_ui->tabWidget, SLOT(setEnabled(bool)));
     connect(m_ui->enableBrowserSupport, SIGNAL(toggled(bool)), SLOT(validateProxyLocation()));
+    connect(m_ui->enableBrowserSupport, SIGNAL(toggled(bool)), SLOT(updateExtensionPrompt()));
 
     // Custom Browser option
 #ifdef Q_OS_WIN
@@ -101,6 +124,40 @@ void BrowserSettingsWidget::buildVaultPage()
     VaultSettingsPage page(this, tr("Browser Integration"));
     page.addWidget(m_ui->messageWidget);
 
+    // Until a browser has connected to one of the open vaults, the page leads with where to get the extension
+    m_extensionPrompt = new fluent::status_info::InfoBar(this);
+    m_extensionPrompt->setObjectName("browserExtensionPrompt");
+    m_extensionPrompt->setSeverity(fluent::status_info::InfoBar::Informational);
+    m_extensionPrompt->setTitle(tr("Get the browser extension"));
+    m_extensionPrompt->setMessage(
+        tr("No browser has connected yet. Install OpenVireo Browser, then click Connect in the extension."));
+    m_extensionPrompt->setSingleLine(false);
+    // Fits its two lines and the buttons, rather than the taller default of a multi-line bar
+    m_extensionPrompt->setMultiLineActionMinHeight(1);
+    m_extensionPrompt->setIsClosable(false);
+    m_extensionPrompt->setIsOpen(true);
+    m_extensionPrompt->setSizePolicy(QSizePolicy::Expanding, m_extensionPrompt->sizePolicy().verticalPolicy());
+    auto promptActions = new QWidget(m_extensionPrompt);
+    auto promptLayout = new QHBoxLayout(promptActions);
+    promptLayout->setContentsMargins(0, 0, 0, 0);
+    promptLayout->setSpacing(8);
+    auto storeButton = [this, promptActions](const QString& text, const QString& name, const QString& url) {
+        auto button = new VaultButton(text, promptActions);
+        button->setObjectName(name);
+        button->setToolTip(url);
+        connect(button, &QAbstractButton::clicked, this, [url] { QDesktopServices::openUrl(QUrl(url)); });
+        return button;
+    };
+    auto firefoxButton =
+        storeButton(tr("Get for Firefox"), QStringLiteral("browserExtensionPromptFirefox"), FirefoxExtensionUrl);
+    firefoxButton->setFluentStyle(fluent::basicinput::Button::Accent);
+    promptLayout->addWidget(firefoxButton);
+    promptLayout->addWidget(
+        storeButton(tr("Get for Chrome or Edge"), QStringLiteral("browserExtensionPromptChrome"), ChromeExtensionUrl));
+    m_extensionPrompt->setActionWidget(promptActions);
+    m_extensionPrompt->hide();
+    page.addWidget(m_extensionPrompt);
+
     // The options explain themselves in their tool tips; the cards show them below the option
     auto addToggle = [](VaultSettingsSection* section, QAbstractButton* checkBox) {
         return section->addToggle(checkBox, checkBox->toolTip());
@@ -112,6 +169,13 @@ void BrowserSettingsWidget::buildVaultPage()
     enable->setCollapsible(false);
     m_ui->extensionLabel->setWordWrap(true);
     enable->addWidget(m_ui->extensionLabel);
+    // Once a browser has connected, the stores stay one click away under the switch
+    m_storeLinks = {
+        storeLink(tr("Firefox Add-ons"), QStringLiteral("browserExtensionFirefoxLink"), FirefoxExtensionUrl, this),
+        storeLink(tr("Chrome Web Store"), QStringLiteral("browserExtensionChromeLink"), ChromeExtensionUrl, this)};
+    enable->addSetting(tr("Get OpenVireo Browser"),
+                       QWidgetList{m_storeLinks.first(), m_storeLinks.last()},
+                       tr("The Chrome Web Store also serves Edge, Brave, Vivaldi and other Chromium browsers"));
     m_ui->snapWarningLabel->setWordWrap(true);
     enable->addWidget(m_ui->snapWarningLabel);
 
@@ -279,9 +343,51 @@ void BrowserSettingsWidget::loadSettings()
 #ifdef QT_DEBUG
     m_ui->customExtensionId->setText(settings->customExtensionId());
 #endif
+    updateExtensionPrompt();
+
     // Validate the complete proxy location dependency - not only in case it is custom,
     // to make trouble-shooting for both developer and user easier
     validateProxyLocation();
+}
+
+// Whether a browser has connected to any of the unlocked vaults; nullopt while no vault is unlocked
+// and there is nothing to tell from. The extension's keys are stored in the vault it connected to.
+std::optional<bool> BrowserSettingsWidget::extensionConnected()
+{
+    auto mainWindow = getMainWindow();
+    if (!mainWindow) {
+        return {};
+    }
+    std::optional<bool> connected;
+    for (auto dbWidget : mainWindow->getOpenDatabases()) {
+        auto db = dbWidget ? dbWidget->database() : QSharedPointer<Database>();
+        if (!db || dbWidget->isLocked()) {
+            continue;
+        }
+        connected = false;
+        for (const auto& key : db->metadata()->customData()->keys()) {
+            if (key.startsWith(CustomData::BrowserKeyPrefix)) {
+                return true;
+            }
+        }
+    }
+    return connected;
+}
+
+void BrowserSettingsWidget::updateExtensionPrompt()
+{
+    if (!m_extensionPrompt) {
+        return;
+    }
+    // The prompt and the links under the switch lead to the same stores; only one of them shows
+    const auto connected = extensionConnected();
+    const bool prompt = m_ui->enableBrowserSupport->isChecked() && connected.has_value() && !*connected;
+    m_extensionPrompt->setVisible(prompt);
+    for (const auto& link : m_storeLinks) {
+        if (link) {
+            link->setVisible(!prompt);
+        }
+    }
 }
 
 QString BrowserSettingsWidget::resolveCustomProxyLocation()

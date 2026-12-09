@@ -21,9 +21,16 @@
 #include <QPointer>
 #include <QWidget>
 
+#include <optional>
+
 namespace Ui
 {
     class BrowserSettingsWidget;
+}
+
+namespace fluent::status_info
+{
+    class InfoBar;
 }
 
 class BrowserSettingsWidget : public QWidget
@@ -42,13 +49,17 @@ private slots:
     void showProxyLocationFileDialog();
     void validateProxyLocation();
     void showCustomBrowserLocationFileDialog();
+    void updateExtensionPrompt();
 
 private:
     // Settings cards in place of the form
     void buildVaultPage();
     QString resolveCustomProxyLocation();
+    static std::optional<bool> extensionConnected();
 
     QScopedPointer<Ui::BrowserSettingsWidget> m_ui;
+    QPointer<fluent::status_info::InfoBar> m_extensionPrompt;
+    QList<QPointer<QWidget>> m_storeLinks;
 };
 
 #endif // BROWSERSETTINGSWIDGET_H
