@@ -23,6 +23,7 @@
 #include "core/Group.h"
 #include "core/Metadata.h"
 #include "core/Tools.h"
+#include "core/UndoMove.h"
 #include "gui/DatabaseIcons.h"
 #include "gui/Icons.h"
 
@@ -225,6 +226,7 @@ bool GroupModel::dropMimeData(const QMimeData* data,
     QDataStream stream(&encoded, QIODevice::ReadOnly);
 
     Group* parentGroup = groupFromIndex(parent);
+    UndoMove undoMove;
 
     if (isGroup) {
         QUuid dbUuid;
@@ -268,10 +270,28 @@ bool GroupModel::dropMimeData(const QMimeData* data,
             group = dragGroup->clone(Entry::CloneCopy);
         }
 
+        if (group == dragGroup && sourceDb == targetDb && group->parentGroup() != parentGroup) {
+            undoMove.add(group);
+        }
         group->setParent(parentGroup, row);
     } else {
         if (row != -1) {
             return false;
+        }
+
+        if (action == Qt::MoveAction) {
+            // Note where the entries are before the first one moves
+            QDataStream entryStream(&encoded, QIODevice::ReadOnly);
+            while (!entryStream.atEnd()) {
+                QUuid dbUuid;
+                QUuid entryUuid;
+                entryStream >> dbUuid >> entryUuid;
+                auto* db = Database::databaseByUuid(dbUuid);
+                auto* entry = db && db == parentGroup->database() ? db->rootGroup()->findEntryByUuid(entryUuid) : nullptr;
+                if (entry && entry->group() != parentGroup) {
+                    undoMove.add(entry);
+                }
+            }
         }
 
         while (!stream.atEnd()) {
@@ -313,6 +333,9 @@ bool GroupModel::dropMimeData(const QMimeData* data,
         }
     }
 
+    if (!undoMove.isEmpty()) {
+        emit itemsMoved(undoMove, parentGroup);
+    }
     return true;
 }
 

@@ -26,6 +26,7 @@
 #include <QWidget>
 
 class QAbstractButton;
+class QAction;
 class QHBoxLayout;
 class QLabel;
 class QTimer;
@@ -34,7 +35,8 @@ class QVariantAnimation;
 /**
  * A short message that floats over the bottom centre of its parent instead of pushing the content down, such as
  * "Merged the selected database" or a failed save. A dark card in the light theme and a light one in the dark theme,
- * with a status badge, the message, optional action buttons (QWidget::addAction) and a close button.
+ * with a status badge, the message, optional action buttons and a close button. Actions passed with a message go with
+ * it; those added with QWidget::addAction stay for later messages too.
  *
  * It slides up from the bottom edge, hides itself after the timeout with a line that counts down along its bottom
  * edge, and waits while the pointer is over it. The parent's layout doesn't manage it; it follows the parent's size.
@@ -67,6 +69,12 @@ public slots:
     void showMessage(const QString& text,
                      VaultInfoBar::MessageType type,
                      int autoHideTimeout = VaultInfoBar::DefaultAutoHideTimeout);
+    // The actions are for this message only. Screen readers also hear the hint, such as the shortcut of an action.
+    void showMessage(const QString& text,
+                     VaultInfoBar::MessageType type,
+                     int autoHideTimeout,
+                     const QList<QAction*>& actions,
+                     const QString& spokenHint = {});
     // Hide at once
     void hideMessage();
     void animatedHide();
@@ -74,6 +82,8 @@ public slots:
 
 signals:
     void linkActivated(const QString& link);
+    // The message was dismissed, timed out or gave way to another one
+    void messageEnded();
 
 protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
@@ -100,6 +110,9 @@ private:
     QHBoxLayout* m_buttonLayout;
     TextButton* m_closeButton;
     QList<QPointer<QAbstractButton>> m_actionButtons;
+    QList<QPointer<QAction>> m_messageActions;
+    // Counts messages, so a button can tell whether its action showed another one
+    int m_messageCount = 0;
     QTimer* m_hideTimer;
     QTimer* m_tick;
     QElapsedTimer m_elapsed;

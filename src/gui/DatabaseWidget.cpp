@@ -30,6 +30,7 @@
 #include <QCryptographicHash>
 #include <QProcess>
 #include <QPushButton>
+#include <QShortcut>
 #include <QSplitter>
 #include <QTextDocumentFragment>
 #include <QTextEdit>
@@ -55,6 +56,7 @@
 #include "gui/dbsettings/DatabaseSettingsDialog.h"
 #include "gui/entry/EntryView.h"
 #include "gui/group/EditGroupWidget.h"
+#include "gui/group/GroupModel.h"
 #include "gui/group/GroupView.h"
 #include "gui/notifications/NotificationCenter.h"
 #include "gui/reports/ReportsDialog.h"
@@ -88,6 +90,19 @@
 #ifdef KPXC_FEATURE_BROWSER
 #include "gui/passkeys/PasskeyImporter.h"
 #endif
+
+namespace
+{
+    constexpr int UndoMessageTimeout = 8000;
+    constexpr int UndoneMessageTimeout = 2000;
+
+    // A title or group name that fits in a message
+    QString shortName(const QString& name)
+    {
+        const QString line = name.simplified();
+        return line.size() > 50 ? line.left(49) + QChar(0x2026) : line;
+    }
+} // namespace
 
 DatabaseWidget::DatabaseWidget(QSharedPointer<Database> db, QWidget* parent)
     : QStackedWidget(parent)
@@ -210,6 +225,29 @@ DatabaseWidget::DatabaseWidget(QSharedPointer<Database> db, QWidget* parent)
     // clang-format on
 
     connectDatabaseSignals();
+
+    // Undo, while the message about the last move shows
+    m_undoAction = new QAction(tr("Undo"), this);
+    connect(m_undoAction, &QAction::triggered, this, &DatabaseWidget::undoLastMove);
+    m_undoShortcut = new QShortcut(QKeySequence::Undo, this);
+    connect(m_undoShortcut, &QShortcut::activated, this, [this] {
+        // Text fields have an undo of their own
+        auto* focus = qApp->focusWidget();
+        if (!qobject_cast<QLineEdit*>(focus) && !qobject_cast<QTextEdit*>(focus)
+            && !qobject_cast<QPlainTextEdit*>(focus)) {
+            undoLastMove();
+        }
+    });
+    connect(m_messageWidget, &VaultSnackbar::messageEnded, this, [this] {
+        m_undoMove = {};
+        updateUndoShortcut();
+    });
+    connect(this, &DatabaseWidget::currentModeChanged, this, &DatabaseWidget::updateUndoShortcut);
+    connect(qobject_cast<GroupModel*>(m_groupView->model()),
+            &GroupModel::itemsMoved,
+            this,
+            &DatabaseWidget::onItemsMoved);
+    updateUndoShortcut();
 
     m_blockAutoSave = false;
     m_reloading = false;
@@ -528,6 +566,9 @@ void DatabaseWidget::replaceDatabase(QSharedPointer<Database> db)
     // TODO: instead of increasing the ref count temporarily, there should be a clean
     // break from the old database. Without this crashes occur due to the change
     // signals triggering dangling pointers.
+    if (!m_undoMove.isEmpty()) {
+        m_messageWidget->hideMessage();
+    }
     auto oldDb = m_db;
     m_db = std::move(db);
     connectDatabaseSignals();
@@ -688,10 +729,31 @@ void DatabaseWidget::restoreSelectedEntries()
         selectedEntries.append(m_entryView->entryFromIndex(index));
     }
 
-    for (auto* entry : selectedEntries) {
-        if (entry->previousParentGroup()) {
-            entry->setGroup(entry->previousParentGroup());
+    UndoMove undoMove;
+    QSet<Group*> targets;
+    for (const auto* entry : std::as_const(selectedEntries)) {
+        if (entry->previousParentGroup() && entry->previousParentGroup() != entry->group()) {
+            undoMove.add(entry);
         }
+    }
+    for (auto* entry : std::as_const(selectedEntries)) {
+        if (auto* target = entry->previousParentGroup()) {
+            targets.insert(target);
+            entry->setGroup(target);
+        }
+    }
+    if (undoMove.isEmpty()) {
+        return;
+    }
+
+    const bool oneTarget = targets.size() == 1;
+    const QString target = oneTarget ? shortName((*targets.constBegin())->name()) : QString();
+    if (undoMove.count() == 1) {
+        showUndoMessage(tr("Restored \"%1\" to \"%2\".").arg(shortName(undoMove.name()), target), undoMove);
+    } else if (oneTarget) {
+        showUndoMessage(tr("Restored %n entries to \"%1\".", "", undoMove.count()).arg(target), undoMove);
+    } else {
+        showUndoMessage(tr("Restored %n entries.", "", undoMove.count()), undoMove);
     }
 }
 
@@ -714,7 +776,20 @@ void DatabaseWidget::deleteEntries(QList<Entry*> selectedEntries, bool confirm)
         return;
     }
 
+    UndoMove undoMove;
+    if (!permanent) {
+        for (const auto* entry : std::as_const(selectedEntries)) {
+            if (entry->group() != recycleBin) {
+                undoMove.add(entry);
+            }
+        }
+    }
+
     GuiTools::deleteEntriesResolveReferences(this, selectedEntries, permanent);
+
+    if (!undoMove.isEmpty()) {
+        onItemsMoved(undoMove, m_db->metadata()->recycleBin());
+    }
 
     // Select the row above the deleted entries
     if (index.isValid()) {
@@ -1206,16 +1281,11 @@ void DatabaseWidget::deleteGroup()
             delete currentGroup;
         }
     } else {
-        auto result = MessageBox::question(this,
-                                           tr("Confirm Recycle Group"),
-                                           tr("Do you really want to move the group "
-                                              "\"%1\" to the recycle bin?")
-                                               .arg(currentGroup->name().toHtmlEscaped()),
-                                           MessageBox::Move | MessageBox::Cancel,
-                                           MessageBox::Cancel);
-        if (result == MessageBox::Move) {
-            m_db->recycleGroup(currentGroup);
-        }
+        // No need to ask, it can be undone
+        UndoMove undoMove;
+        undoMove.add(currentGroup);
+        m_db->recycleGroup(currentGroup);
+        onItemsMoved(undoMove, m_db->metadata()->recycleBin());
     }
 }
 
@@ -2769,6 +2839,9 @@ void DatabaseWidget::showEvent(QShowEvent* event)
 void DatabaseWidget::hideEvent(QHideEvent* event)
 {
     if (!event->spontaneous()) {
+        if (!m_undoMove.isEmpty()) {
+            m_messageWidget->hideMessage();
+        }
         // A group stays open in its editor, but its modal steps aside until the database is shown again.
         // Another tab or screen took this database's place, so the other modals go.
         if (m_vaultGroupEditing) {
@@ -3314,7 +3387,10 @@ bool DatabaseWidget::save()
         m_saveAttempts = 0;
         m_blockAutoSave = false;
         m_autosaveTimer->stop(); // stop autosave delay to avoid triggering another save
-        hideMessage();
+        // Any error from an earlier attempt is out of date, but a move can still be undone once it's saved
+        if (m_undoMove.isEmpty()) {
+            hideMessage();
+        }
         return true;
     }
 
@@ -3525,6 +3601,84 @@ void DatabaseWidget::hideMessage()
 {
     if (m_messageWidget->isVisible()) {
         m_messageWidget->animatedHide();
+    }
+}
+
+void DatabaseWidget::showUndoMessage(const QString& text, const UndoMove& move)
+{
+    // Names can hold markup, which the message would otherwise render
+    const QString message = Qt::mightBeRichText(text) ? QString("<span>%1</span>").arg(text.toHtmlEscaped()) : text;
+    const QString shortcut = m_undoShortcut->key().toString(QKeySequence::NativeText);
+    m_messageWidget->setCloseButtonVisible(true);
+    m_messageWidget->showMessage(message,
+                                 VaultInfoBar::Information,
+                                 UndoMessageTimeout,
+                                 {m_undoAction.data()},
+                                 shortcut.isEmpty() ? QString() : tr("Press %1 to undo.").arg(shortcut));
+    // After the message, which ended the one before it and its undo
+    m_undoMove = move;
+    updateUndoShortcut();
+}
+
+void DatabaseWidget::onItemsMoved(const UndoMove& move, Group* target)
+{
+    const QString name = shortName(move.name());
+    if (target == m_db->metadata()->recycleBin()) {
+        if (move.isGroup()) {
+            showUndoMessage(tr("Moved the group \"%1\" to the Recycle Bin.").arg(name), move);
+        } else if (move.count() == 1) {
+            showUndoMessage(tr("Moved \"%1\" to the Recycle Bin.").arg(name), move);
+        } else {
+            showUndoMessage(tr("Moved %n entries to the Recycle Bin.", "", move.count()), move);
+        }
+        return;
+    }
+
+    const QString targetName = shortName(target->name());
+    if (move.isGroup()) {
+        showUndoMessage(tr("Moved the group \"%1\" to \"%2\".").arg(name, targetName), move);
+    } else if (move.count() == 1) {
+        showUndoMessage(tr("Moved \"%1\" to \"%2\".").arg(name, targetName), move);
+    } else {
+        showUndoMessage(tr("Moved %n entries to \"%1\".", "", move.count()).arg(targetName), move);
+    }
+}
+
+void DatabaseWidget::updateUndoShortcut()
+{
+    // Only while it can undo something, so Ctrl+Z is free the rest of the time
+    m_undoShortcut->setEnabled(!m_undoMove.isEmpty() && currentMode() == Mode::ViewMode);
+}
+
+void DatabaseWidget::undoLastMove()
+{
+    if (m_undoMove.isEmpty() || isLocked() || m_reloading || m_db->isSaving()) {
+        return;
+    }
+
+    // Once only, whatever happens to the message
+    const auto move = std::exchange(m_undoMove, {});
+    updateUndoShortcut();
+    const auto result = move.undo(m_db.data());
+
+    refreshSearch();
+    if (!result.entries.isEmpty() && currentMode() == Mode::ViewMode) {
+        auto* entry = m_db->rootGroup()->findEntryByUuid(result.entries.first());
+        if (entry && m_entryView->indexFromEntry(entry).isValid()) {
+            m_entryView->setCurrentEntry(entry);
+        }
+    }
+
+    if (result.restored == 0) {
+        showMessage(tr("Nothing was restored, because it no longer exists."), VaultInfoBar::Warning);
+    } else if (result.restored < move.count()) {
+        showMessage(tr("Restored %1 of %2 entries. The others no longer exist.").arg(result.restored).arg(move.count()),
+                    VaultInfoBar::Warning);
+    } else if (result.relocated > 0) {
+        showMessage(tr("The original group no longer exists, so the top group was used instead."),
+                    VaultInfoBar::Warning);
+    } else {
+        showMessage(tr("Undone."), VaultInfoBar::Positive, false, UndoneMessageTimeout);
     }
 }
 

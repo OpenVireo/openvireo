@@ -49,6 +49,7 @@ set(core_SOURCES
         core/TimeInfo.cpp
         core/Tools.cpp
         core/Totp.cpp
+        core/UndoMove.cpp
         core/Translator.cpp
         cli/Utils.cpp
         crypto/Crypto.cpp

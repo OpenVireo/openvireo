@@ -23,6 +23,8 @@
 class Database;
 class Group;
 
+class UndoMove;
+
 class GroupModel : public QAbstractItemModel
 {
     Q_OBJECT
@@ -46,6 +48,10 @@ public:
     QStringList mimeTypes() const override;
     QMimeData* mimeData(const QModelIndexList& indexes) const override;
     void sortChildren(Group* rootGroup, bool reverse = false);
+
+signals:
+    // Entries or a group were dropped on another group of the same database
+    void itemsMoved(const UndoMove& move, Group* target);
 
 private:
     QModelIndex parent(Group* group) const;

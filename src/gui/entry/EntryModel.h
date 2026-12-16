@@ -80,6 +80,8 @@ private slots:
     void entryMovedUp();
     void entryAboutToMoveDown(int row);
     void entryMovedDown();
+    void entryAboutToMoveTo(int row, int toRow);
+    void entryMovedTo();
     void entryDataChanged(Entry* entry);
 
     void onConfigChanged(Config::ConfigKey key);

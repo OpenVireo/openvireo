@@ -170,7 +170,7 @@ To delete an entry, perform the following steps:
 
 1. Select the entry you want to delete and press the kbd:[Del] button on your keyboard.
 
-2. You will be prompted to move the entry to the Recycle Bin (if enabled).
+2. The entry moves to the Recycle Bin (if enabled). To put it back, press _Undo_ in the message at the bottom of the window, or kbd:[Ctrl+Z] while the message shows. Undo also works after deleting a group, restoring entries from the Recycle Bin, and dragging entries or groups to another group of the same database.
 +
 NOTE: You can disable the recycle bin within the Database Settings. If the recycle bin is disabled then deleted entries will be permanently removed from the database.
 

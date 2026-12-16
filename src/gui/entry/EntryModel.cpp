@@ -580,6 +580,22 @@ void EntryModel::entryMovedDown()
     endMoveRows();
 }
 
+void EntryModel::entryAboutToMoveTo(int row, int toRow)
+{
+    // A list of search results has an order of its own
+    if (m_group) {
+        beginMoveRows(QModelIndex(), row, row, QModelIndex(), toRow > row ? toRow + 1 : toRow);
+    }
+}
+
+void EntryModel::entryMovedTo()
+{
+    if (m_group) {
+        m_entries = m_group->entries();
+        endMoveRows();
+    }
+}
+
 void EntryModel::entryDataChanged(Entry* entry)
 {
     int row = m_entries.indexOf(entry);
@@ -621,6 +637,8 @@ void EntryModel::makeConnections(const Group* group)
     connect(group, SIGNAL(entryMovedUp()), SLOT(entryMovedUp()));
     connect(group, SIGNAL(entryAboutToMoveDown(int)), SLOT(entryAboutToMoveDown(int)));
     connect(group, SIGNAL(entryMovedDown()), SLOT(entryMovedDown()));
+    connect(group, SIGNAL(entryAboutToMoveTo(int,int)), SLOT(entryAboutToMoveTo(int,int)));
+    connect(group, SIGNAL(entryMovedTo()), SLOT(entryMovedTo()));
     connect(group, SIGNAL(entryDataChanged(Entry*)), SLOT(entryDataChanged(Entry*)));
 }
 void EntryModel::setBackgroundColorVisible(bool visible)

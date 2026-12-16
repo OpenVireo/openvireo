@@ -25,6 +25,7 @@
 #include "core/Database.h"
 #include "core/Group.h"
 #include "core/Metadata.h"
+#include "core/UndoMove.h"
 #include "gui/entry/EntryModel.h"
 #include "gui/vault/VaultInfoBar.h"
 #include "gui/vault/VaultSnackbar.h"
@@ -57,6 +58,7 @@ class VaultSectionHeader;
 class VaultEntryEditCard;
 class VaultSettingsModal;
 class QHBoxLayout;
+class QShortcut;
 class QVBoxLayout;
 struct RemoteParams;
 
@@ -303,6 +305,8 @@ public slots:
                      int autoHideTimeout = VaultInfoBar::DefaultAutoHideTimeout);
     void showErrorMessage(const QString& errorMessage);
     void hideMessage();
+    // Put back what was last moved, while the message about it shows
+    void undoLastMove();
     void triggerAutosaveTimer();
 
 protected:
@@ -354,6 +358,8 @@ private slots:
     void restoreGroupEntryFocus(const QUuid& groupUuid, const QUuid& EntryUuid);
     void onConfigChanged(Config::ConfigKey key);
     void fitVaultTagList();
+    void onItemsMoved(const UndoMove& move, Group* target);
+    void updateUndoShortcut();
 
 private:
     int addChildWidget(QWidget* w);
@@ -373,6 +379,7 @@ private:
     void openDatabaseFromEntry(const Entry* entry, bool inBackground = true);
     void performIconDownloads(const QList<Entry*>& entries, bool force = false, bool downloadInBackground = false);
     bool performSave(QString& errorMessage, const QString& fileName = {});
+    void showUndoMessage(const QString& text, const UndoMove& move);
 
     QSharedPointer<Database> m_db;
 
@@ -381,6 +388,10 @@ private:
     QPointer<QSplitter> m_groupSplitter;
     // Messages float over the bottom of the vault instead of pushing it down
     QPointer<VaultSnackbar> m_messageWidget;
+    // The last move that can still be undone; empty once its message is gone
+    UndoMove m_undoMove;
+    QPointer<QAction> m_undoAction;
+    QPointer<QShortcut> m_undoShortcut;
     QPointer<QSplitter> m_previewSplitter;
     QPointer<QLabel> m_searchingLabel;
     QPointer<EditEntryWidget> m_editEntryWidget;

@@ -1040,6 +1040,20 @@ void Group::moveEntryDown(Entry* entry)
     emit groupNonDataChange();
 }
 
+void Group::moveEntryTo(Entry* entry, int row)
+{
+    const int current = m_entries.indexOf(entry);
+    row = qBound(0, row, static_cast<int>(m_entries.size()) - 1);
+    if (current < 0 || current == row) {
+        return;
+    }
+
+    emit entryAboutToMoveTo(current, row);
+    m_entries.move(current, row);
+    emit entryMovedTo();
+    emit groupNonDataChange();
+}
+
 void Group::connectDatabaseSignalsRecursive(Database* db)
 {
     if (m_db) {

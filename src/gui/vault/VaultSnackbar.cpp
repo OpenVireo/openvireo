@@ -325,10 +325,35 @@ void VaultSnackbar::setCloseButtonVisible(bool visible)
 
 void VaultSnackbar::showMessage(const QString& text, VaultInfoBar::MessageType type, int autoHideTimeout)
 {
+    showMessage(text, type, autoHideTimeout, {});
+}
+
+void VaultSnackbar::showMessage(const QString& text,
+                                VaultInfoBar::MessageType type,
+                                int autoHideTimeout,
+                                const QList<QAction*>& actions,
+                                const QString& spokenHint)
+{
+    if (m_showing) {
+        emit messageEnded();
+    }
+    ++m_messageCount;
+    for (const auto& action : std::as_const(m_messageActions)) {
+        if (action) {
+            removeAction(action);
+        }
+    }
+    m_messageActions.clear();
+    for (auto* action : actions) {
+        addAction(action);
+        m_messageActions.append(action);
+    }
+
     m_type = type;
     m_autoHideTimeout = autoHideTimeout;
     m_textLabel->setText(text);
-    setAccessibleName(plainText(text));
+    const QString spoken = spokenHint.isEmpty() ? plainText(text) : plainText(text) + ' ' + spokenHint;
+    setAccessibleName(spoken);
 
     const bool wasShowing = m_showing && isVisible();
     m_showing = true;
@@ -361,7 +386,7 @@ void VaultSnackbar::showMessage(const QString& text, VaultInfoBar::MessageType t
 
 #if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
     // Screen readers hear it without it taking focus; errors interrupt, the rest wait their turn
-    QAccessibleAnnouncementEvent announcement(this, plainText(text));
+    QAccessibleAnnouncementEvent announcement(this, spoken);
     announcement.setPoliteness(type == VaultInfoBar::Error ? QAccessible::AnnouncementPoliteness::Assertive
                                                            : QAccessible::AnnouncementPoliteness::Polite);
     QAccessible::updateAccessibility(&announcement);
@@ -370,11 +395,15 @@ void VaultSnackbar::showMessage(const QString& text, VaultInfoBar::MessageType t
 
 void VaultSnackbar::hideMessage()
 {
+    const bool wasShowing = m_showing;
     m_showing = false;
     m_hideTimer->stop();
     m_tick->stop();
     m_animation->stop();
     hide();
+    if (wasShowing) {
+        emit messageEnded();
+    }
 }
 
 void VaultSnackbar::animatedHide()
@@ -383,10 +412,14 @@ void VaultSnackbar::animatedHide()
         hideMessage();
         return;
     }
+    const bool wasShowing = m_showing;
     m_showing = false;
     m_hideTimer->stop();
     m_tick->stop();
     startAnimation(false);
+    if (wasShowing) {
+        emit messageEnded();
+    }
 }
 
 bool VaultSnackbar::shouldAnimate() const
@@ -490,7 +523,12 @@ void VaultSnackbar::actionEvent(QActionEvent* event)
 void VaultSnackbar::rebuildButtons()
 {
     for (const auto& button : std::as_const(m_actionButtons)) {
-        delete button.data();
+        if (button) {
+            // It may be the button whose click led here
+            m_buttonLayout->removeWidget(button);
+            button->hide();
+            button->deleteLater();
+        }
     }
     m_actionButtons.clear();
     const auto actionList = actions();
@@ -498,9 +536,17 @@ void VaultSnackbar::rebuildButtons()
         auto* button = new TextButton(this);
         button->setText(action->text());
         button->setAccessibleName(action->text());
-        connect(button, &QAbstractButton::clicked, action, &QAction::trigger);
-        connect(button, &QAbstractButton::clicked, this, &VaultSnackbar::animatedHide);
+        connect(button, &QAbstractButton::clicked, action, [this, action] {
+            const int message = m_messageCount;
+            action->trigger();
+            // Unless the action showed a message of its own
+            if (message == m_messageCount) {
+                animatedHide();
+            }
+        });
         m_buttonLayout->addWidget(button, 0, Qt::AlignVCenter);
+        // At once, as the card is measured with it below
+        button->show();
         m_actionButtons.append(button);
     }
     reposition();

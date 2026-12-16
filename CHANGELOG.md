@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### New Features
+- Undo: moving entries or a group to the Recycle Bin or to another group, and restoring from the Recycle Bin, shows a message with an Undo button. Ctrl+Z (⌘Z on macOS) does the same while the message shows
+
+### Changes
+- Moving a group to the Recycle Bin no longer asks first, because it can be undone. Permanent deletes still ask
+
 ## 1.1.3 (2026-12-15)
 
 ### Changes

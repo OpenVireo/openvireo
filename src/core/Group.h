@@ -173,6 +173,7 @@ public:
     void removeEntry(Entry* entry);
     void moveEntryUp(Entry* entry);
     void moveEntryDown(Entry* entry);
+    void moveEntryTo(Entry* entry, int row);
 
     void applyGroupIconOnCreateTo(Entry* entry);
     void applyGroupIconTo(Entry* entry);
@@ -199,6 +200,8 @@ signals:
     void entryMovedUp();
     void entryAboutToMoveDown(int row);
     void entryMovedDown();
+    void entryAboutToMoveTo(int row, int toRow);
+    void entryMovedTo();
     void entryDataChanged(Entry* entry);
 
 private slots:
