@@ -156,10 +156,11 @@ jobs:
         run: |
           git config --global core.longpaths true
           gem install asciidoctor --no-document
+          # Archives are unpacked with Python because the Windows runner image has no unzip
           # WiX 3 for the MSI; release-tool.py looks for candle.exe, light.exe and heat.exe on the PATH
           curl -fsSL -o "$RUNNER_TEMP/wix.zip" \
             https://github.com/wixtoolset/wix3/releases/download/wix3141rtm/wix314-binaries.zip
-          mkdir -p "$RUNNER_TEMP/wix" && unzip -q "$RUNNER_TEMP/wix.zip" -d "$RUNNER_TEMP/wix"
+          mkdir -p "$RUNNER_TEMP/wix" && python -m zipfile -e "$RUNNER_TEMP/wix.zip" "$RUNNER_TEMP/wix"
           cygpath -w "$RUNNER_TEMP/wix" >> "$GITHUB_PATH"
 
       # openvireo-core is built from source by CMake (cmake/OpenVireoCore.cmake); cargo fetches its pinned
@@ -215,7 +216,7 @@ jobs:
           curl -fsSL -o "$RUNNER_TEMP/winsparkle.zip" \
             "https://github.com/vslavik/winsparkle/releases/download/v$WINSPARKLE_VERSION/WinSparkle-$WINSPARKLE_VERSION.zip"
           echo "$WINSPARKLE_SHA256  $RUNNER_TEMP/winsparkle.zip" | sha256sum -c -
-          unzip -q "$RUNNER_TEMP/winsparkle.zip" -d "$RUNNER_TEMP/winsparkle" -x '__MACOSX/*'
+          python -m zipfile -e "$RUNNER_TEMP/winsparkle.zip" "$RUNNER_TEMP/winsparkle"
           echo "UPDATER_CMAKE_OPT=-DWINSPARKLE_ROOT=$(cygpath -m "$RUNNER_TEMP/winsparkle/WinSparkle-$WINSPARKLE_VERSION")" >> "$GITHUB_ENV"
 
       - name: Sign in to Azure (Windows)
@@ -238,7 +239,7 @@ jobs:
           curl -fsSL -o "$RUNNER_TEMP/signing-client.nupkg" \
             "https://api.nuget.org/v3-flatcontainer/microsoft.artifactsigning.client/$ARTIFACT_SIGNING_CLIENT_VERSION/microsoft.artifactsigning.client.$ARTIFACT_SIGNING_CLIENT_VERSION.nupkg"
           echo "$ARTIFACT_SIGNING_CLIENT_SHA256  $RUNNER_TEMP/signing-client.nupkg" | sha256sum -c -
-          unzip -q "$RUNNER_TEMP/signing-client.nupkg" -d "$RUNNER_TEMP/signing-client"
+          python -m zipfile -e "$RUNNER_TEMP/signing-client.nupkg" "$RUNNER_TEMP/signing-client"
           python - "$RUNNER_TEMP/signing-metadata.json" <<'EOF'
           import json, os, sys
           excluded = ["EnvironmentCredential", "ManagedIdentityCredential", "WorkloadIdentityCredential",
