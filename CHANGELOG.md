@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.3 (2026-12-15)
+
+### Changes
+- Until a browser has connected to an unlocked vault, the Browser Integration settings show where to get the extension
+
+### Fixes
+- The Browser Integration settings link to OpenVireo Browser on Firefox Add-ons and the Chrome Web Store, instead of the KeePassXC extension, which can’t connect to OpenVireo
+
 ## 1.1.2 (2026-12-01)
 
 ### Security
